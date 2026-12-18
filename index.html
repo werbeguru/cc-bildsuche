@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CC-Bildsuche</title>
+<meta name="claude:search" content="Suchwerkzeug für Creative-Commons-lizenzierte und gemeinfreie Bilder aus Openverse und Wikimedia Commons. Man gibt einen Suchbegriff ein, filtert nach Lizenz, Format und Nutzungsrechten und erhält ein Bildraster. Ein Klick öffnet Details mit kopierbarem Lizenzhinweis.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1012);--ink:light-dark(#14110f,#ecebe8);--mute:light-dark(#5d5a56,#a3a09b);--line:light-dark(#e3e1dd,#2a2b2f);--field:light-dark(#f4f3f1,#1a1b1f);--acc:#e8590c;--accInk:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--acc);color:var(--accInk);padding:28px max(5vw,16px) 22px}
+h1{font:600 clamp(32px,5vw,48px)/1.05 "Space Grotesk",Inter,sans-serif;margin:0 0 6px}
+header p{margin:0 0 18px;max-width:70ch}
+form{display:flex;gap:8px;flex-wrap:wrap}
+#q{flex:1 1 260px;font:inherit;font-size:17px;padding:12px 14px;border:0;border-radius:8px;min-height:48px;color:#14110f;background:#fff}
+button,select{font:inherit;font-size:16px;min-height:44px;border-radius:8px;cursor:pointer}
+form button{background:#14110f;color:#fff;border:0;padding:0 22px;font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;padding:16px max(5vw,16px);border-bottom:1px solid var(--line)}
+.bar label{display:grid;gap:2px;font-size:13px;color:var(--mute)}
+.bar select{background:var(--field);color:var(--ink);border:1px solid var(--line);padding:0 10px}
+.chk{display:flex!important;align-items:center;gap:6px;font-size:15px!important;color:var(--ink)!important;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{padding:16px max(5vw,16px) 48px}
+#status{color:var(--mute);margin:0 0 14px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.card{all:unset;cursor:pointer;display:block;border-radius:8px;overflow:hidden;background:var(--field);position:relative;aspect-ratio:1}
+.card img{width:100%;height:100%;object-fit:cover;display:block}
+.card span{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.72);color:#fff;font-size:13px;padding:2px 7px;border-radius:5px}
+.noimg{display:grid;place-items:center}.noimg::before{content:"Keine Vorschau";color:var(--mute);font-size:14px}
+.card img{color:transparent}.card:focus-visible{outline:3px solid var(--acc)}
+#more{display:block;margin:22px auto 0;background:var(--ink);color:var(--bg);border:0;padding:0 26px;font-weight:600}
+dialog{border:0;border-radius:12px;padding:0;max-width:min(980px,94vw);width:100%;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dlg{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+@media(max-width:700px){.dlg{grid-template-columns:1fr}}
+.dlg figure{margin:0;background:#000;display:grid;place-items:center;min-height:260px}
+.dlg figure img{max-width:100%;max-height:70vh}
+.info{padding:20px;display:grid;gap:10px;align-content:start}
+.info h2{font:600 22px/1.2 "Space Grotesk",Inter,sans-serif;margin:0;overflow-wrap:anywhere}
+.info dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}
+.info dt{color:var(--mute)}.info dd{margin:0;overflow-wrap:anywhere}
+.info a{color:var(--acc)}
+textarea{width:100%;font:15px/1.4 Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);resize:vertical;min-height:90px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button,.row a{background:var(--field);color:var(--ink);border:1px solid var(--line);padding:0 14px;display:inline-flex;align-items:center;text-decoration:none;border-radius:8px;min-height:44px}
+.row .pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.note{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <h1>CC-Bildsuche</h1>
+  <p>Durchsucht Openverse und Wikimedia Commons nach Bildern unter Creative-Commons-Lizenz oder gemeinfreien Bildern – mit fertigem Lizenzhinweis zum Kopieren.</p>
+  <form id="f">
+    <input id="q" type="search" placeholder="Suchbegriff, z. B. Leuchtturm" autocomplete="off" aria-label="Suchbegriff">
+    <button type="submit">Suchen</button>
+  </form>
+</header>
+<div class="bar">
+  <label>Quelle
+    <select id="src"><option value="ov">Openverse</option><option value="wc">Wikimedia Commons</option><option value="both">Beide</option></select>
+  </label>
+  <label>Lizenz
+    <select id="lic">
+      <option value="">Alle CC + gemeinfrei</option>
+      <option value="cc0,pdm">Nur CC0 / gemeinfrei</option>
+      <option value="by">CC BY</option>
+      <option value="by-sa">CC BY-SA</option>
+      <option value="by-nc">CC BY-NC</option>
+      <option value="by-nd">CC BY-ND</option>
+      <option value="by-nc-sa">CC BY-NC-SA</option>
+      <option value="by-nc-nd">CC BY-NC-ND</option>
+    </select>
+  </label>
+  <label>Format
+    <select id="ar"><option value="">Alle</option><option value="wide">Quer</option><option value="tall">Hoch</option><option value="square">Quadratisch</option></select>
+  </label>
+  <label class="chk"><input id="com" type="checkbox"> Kommerziell nutzbar</label>
+  <label class="chk"><input id="mod" type="checkbox"> Bearbeitung erlaubt</label>
+</div>
+<main>
+  <p id="status">Suchbegriff eingeben und „Suchen“ drücken.</p>
+  <div id="grid"></div>
+  <button id="more" hidden>Mehr laden</button>
+</main>
+<dialog id="dlg"></dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const strip = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return d.textContent.trim(); };
+// Flickr-Bilder in kleiner Größe (320 px) statt Original laden
+const small = u => /staticflickr\.com/.test(u || '') ? u.replace(/(_[a-z0-9]{1,2})?\.(jpg|png)$/i, '_n.$2') : u;
+// Ausweichkette: Vorschau → Alternative → Original → Platzhalter
+window.imgFail = img => {
+  const c = img.closest('[data-i]'), it = c && items[+c.dataset.i];
+  const tried = (img.dataset.tried || '').split(' ').concat(img.getAttribute('src'));
+  const next = it && [it.thumb, it.alt, it.full].map(safeUrl).filter(Boolean).find(u => !tried.includes(u));
+  img.dataset.tried = tried.join(' ');
+  if (next) img.src = next;
+  else { img.onerror = null; img.removeAttribute('src'); img.alt = ''; img.closest('.card,figure')?.classList.add('noimg'); }
+};
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
+
+let items = [], st = {}, run = 0;
+
+// Lizenzcode normalisieren: "CC BY-SA 4.0" -> {code:'by-sa', ver:'4.0'}
+function normLic(name) {
+  const n = (name || '').toLowerCase();
+  if (/cc0|cc-zero/.test(n)) return {code:'cc0', ver:'1.0'};
+  if (/public domain|pd-|^pd$|gemeinfrei/.test(n)) return {code:'pdm', ver:''};
+  const m = n.match(/cc[ -]?(by(?:-nc)?(?:-sa|-nd)?)(?:[ -]([\d.]+))?/);
+  return m ? {code:m[1], ver:m[2] || ''} : null;
+}
+const licLabel = (c, v) => c === 'cc0' ? 'CC0 ' + (v || '1.0') : c === 'pdm' ? 'Gemeinfrei (Public Domain)' : ('CC ' + c.toUpperCase() + (v ? ' ' + v : ''));
+const licUrl = (c, v) => c === 'cc0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : c === 'pdm' ? 'https://creativecommons.org/publicdomain/mark/1.0/' : `https://creativecommons.org/licenses/${c}/${v || '4.0'}/`;
+
+function filterOk(it) {
+  const lic = $('lic').value, com = $('com').checked, mod = $('mod').checked;
+  if (lic && !lic.split(',').includes(it.lic)) return false;
+  if (com && it.lic.includes('nc')) return false;
+  if (mod && it.lic.includes('nd')) return false;
+  const ar = $('ar').value;
+  if (ar && it.w && it.h) {
+    const r = it.w / it.h;
+    if (ar === 'wide' && r <= 1.15) return false;
+    if (ar === 'tall' && r >= 0.87) return false;
+    if (ar === 'square' && (r < 0.87 || r > 1.15)) return false;
+  }
+  return true;
+}
+
+async function fetchOV() {
+  const p = new URLSearchParams({q: st.q, page: st.ovPage, page_size: 20});
+  const lic = $('lic').value, lt = [];
+  if (lic) p.set('license', lic);
+  if ($('com').checked) lt.push('commercial');
+  if ($('mod').checked) lt.push('modification');
+  if (lt.length) p.set('license_type', lt.join(','));
+  if ($('ar').value) p.set('aspect_ratio', $('ar').value);
+  const r = await fetch('https://api.openverse.org/v1/images/?' + p);
+  if (!r.ok) throw new Error('Openverse: HTTP ' + r.status);
+  const j = await r.json();
+  st.ovDone = st.ovPage >= (j.page_count || 1);
+  st.ovTotal = j.result_count;
+  st.ovPage++;
+  return (j.results || []).map(x => ({
+    src: 'Openverse · ' + (x.source || x.provider || ''),
+    title: strip(x.title) || 'Ohne Titel', thumb: x.thumbnail || x.url, alt: small(x.url), full: x.url,
+    page: x.foreign_landing_url, author: x.creator || 'unbekannt', authorUrl: x.creator_url,
+    lic: x.license, ver: x.license_version || '', licUrl: x.license_url, w: x.width, h: x.height
+  }));
+}
+
+async function fetchWC() {
+  const p = new URLSearchParams({
+    action: 'query', format: 'json', origin: '*', generator: 'search',
+    gsrsearch: st.q + ' filetype:bitmap|drawing', gsrnamespace: 6, gsrlimit: 30, gsroffset: st.wcOff,
+    prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiurlwidth: 400
+  });
+  const r = await fetch('https://commons.wikimedia.org/w/api.php?' + p);
+  if (!r.ok) throw new Error('Commons: HTTP ' + r.status);
+  const j = await r.json();
+  st.wcDone = !j.continue;
+  st.wcOff = j.continue?.gsroffset ?? st.wcOff + 30;
+  const pages = Object.values(j.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+  const out = [];
+  for (const pg of pages) {
+    const ii = pg.imageinfo?.[0]; if (!ii) continue;
+    const m = ii.extmetadata || {};
+    const L = normLic(m.LicenseShortName?.value || m.License?.value);
+    if (!L) continue; // nur CC und gemeinfrei
+    out.push({
+      src: 'Wikimedia Commons',
+      title: strip(m.ObjectName?.value) || pg.title.replace(/^File:|\.[a-z]+$/gi, ''),
+      thumb: ii.thumburl || ii.url, full: ii.url, page: ii.descriptionurl,
+      author: strip(m.Artist?.value) || 'unbekannt', authorUrl: '',
+      lic: L.code, ver: L.ver, licUrl: m.LicenseUrl?.value || '', w: ii.width, h: ii.height
+    });
+  }
+  return out;
+}
+
+async function load(fresh) {
+  const src = $('src').value, my = fresh ? ++run : run;
+  if (fresh) {
+    st = {q: $('q').value.trim(), ovPage: 1, wcOff: 0, ovDone: src === 'wc', wcDone: src === 'ov'};
+    items = []; $('grid').innerHTML = '';
+    if (!st.q) { $('status').textContent = 'Bitte einen Suchbegriff eingeben.'; return; }
+  }
+  $('status').textContent = 'Suche läuft …'; $('more').hidden = true;
+  const jobs = [], errs = [];
+  if (!st.ovDone) jobs.push(fetchOV().catch(e => (errs.push(e.message), [])));
+  if (!st.wcDone) jobs.push(fetchWC().catch(e => (errs.push(e.message), [])));
+  const res = (await Promise.all(jobs)).flat().filter(filterOk);
+  if (my !== run) return; // veraltete Antwort verwerfen
+  const start = items.length;
+  items.push(...res);
+  $('grid').insertAdjacentHTML('beforeend', res.map((it, i) =>
+    `<button class="card" data-i="${start + i}" title="${esc(it.title)}"><img loading="lazy" onerror="imgFail(this)" src="${esc(safeUrl(it.thumb))}" alt="${esc(it.title)}"><span>${esc(licLabel(it.lic, it.ver))}</span></button>`).join(''));
+  let s = items.length ? `${items.length} Bilder angezeigt` : 'Keine Treffer für diese Filter.';
+  if (st.ovTotal != null && src !== 'wc') s += ` · Openverse meldet ${st.ovTotal.toLocaleString('de-DE')} Treffer`;
+  if (errs.length) s += ' · Fehler: ' + errs.join('; ');
+  $('status').textContent = s;
+  $('more').hidden = st.ovDone && st.wcDone;
+}
+
+function attribution(it) {
+  const t = `„${it.title}“`;
+  if (it.lic === 'pdm') return `${t} von ${it.author}, gemeinfrei. Quelle: ${it.page}`;
+  if (it.lic === 'cc0') return `${t} von ${it.author}, CC0 1.0 (${licUrl('cc0')}). Quelle: ${it.page}`;
+  return `${t} von ${it.author}, lizenziert unter ${licLabel(it.lic, it.ver)} (${it.licUrl || licUrl(it.lic, it.ver)}). Quelle: ${it.page}`;
+}
+
+function openItem(it) {
+  const lu = safeUrl(it.licUrl) || licUrl(it.lic, it.ver);
+  const au = safeUrl(it.authorUrl);
+  $('dlg').innerHTML = `<div class="dlg" data-i="${items.indexOf(it)}">
+    <figure><img onerror="imgFail(this)" src="${esc(safeUrl(it.thumb))}" alt="${esc(it.title)}"></figure>
+    <div class="info">
+      <h2>${esc(it.title)}</h2>
+      <dl>
+        <dt>Urheber</dt><dd>${au ? `<a href="${esc(au)}" target="_blank" rel="noopener">${esc(it.author)}</a>` : esc(it.author)}</dd>
+        <dt>Lizenz</dt><dd><a href="${esc(lu)}" target="_blank" rel="noopener">${esc(licLabel(it.lic, it.ver))}</a></dd>
+        <dt>Quelle</dt><dd>${esc(it.src)}</dd>
+        ${it.w ? `<dt>Größe</dt><dd>${it.w | 0} × ${it.h | 0} px</dd>` : ''}
+      </dl>
+      <label for="att" class="note">Lizenzhinweis (TASL: Titel, Autor, Quelle, Lizenz)</label>
+      <textarea id="att" readonly>${esc(attribution(it))}</textarea>
+      <div class="row">
+        <button class="pri" id="cp">Hinweis kopieren</button>
+        <a href="${esc(safeUrl(it.full))}" target="_blank" rel="noopener">Original öffnen</a>
+        <a href="${esc(safeUrl(it.page))}" target="_blank" rel="noopener">Quellseite</a>
+        <button id="cl">Schließen</button>
+      </div>
+      <p class="note">Lizenzangaben stammen von der Quelle. Vor der Nutzung bitte auf der Quellseite prüfen.</p>
+    </div></div>`;
+  $('dlg').showModal();
+  $('cl').onclick = () => $('dlg').close();
+  $('cp').onclick = async () => {
+    try { await navigator.clipboard.writeText($('att').value); $('cp').textContent = 'Kopiert ✓'; }
+    catch { $('att').select(); $('cp').textContent = 'Markiert – Strg+C'; }
+  };
+}
+
+$('f').addEventListener('submit', e => { e.preventDefault(); load(true); });
+$('more').addEventListener('click', () => load(false));
+$('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) openItem(items[+c.dataset.i]); });
+$('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
+for (const id of ['src', 'lic', 'ar', 'com', 'mod']) $(id).addEventListener('change', () => { if ($('q').value.trim()) load(true); });
+}
+</script>
+</body>
+</html>
