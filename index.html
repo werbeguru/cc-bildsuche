@@ -168,10 +168,15 @@ async function fetchOV() {
   if (lt.length) p.set('license_type', lt.join(','));
   if ($('ar').value) p.set('aspect_ratio', $('ar').value);
   const r = await fetch('https://api.openverse.org/v1/images/?' + p);
+  // Seite jenseits des Endes: kein Fehler, sondern fertig
+  if (r.status === 400 && st.ovPage > 1) { st.ovDone = true; return []; }
   if (!r.ok) throw new Error('Openverse: HTTP ' + r.status);
   const j = await r.json();
-  st.ovDone = st.ovPage >= (j.page_count || 1);
-  st.ovTotal = j.result_count;
+  // page_count kann zwischen Seiten schrumpfen (tote Links werden erst beim Abruf entfernt):
+  // höchsten gemeldeten Wert merken und erst bei einer leeren Seite aufhören
+  st.ovMax = Math.max(st.ovMax || 0, j.page_count || 1);
+  st.ovDone = !(j.results || []).length || st.ovPage >= st.ovMax;
+  st.ovTotal = Math.max(st.ovTotal || 0, j.result_count || 0);
   st.ovPage++;
   return (j.results || []).map(x => ({
     src: 'Openverse · ' + (x.source || x.provider || ''),
@@ -228,11 +233,11 @@ async function load(fresh) {
   $('grid').insertAdjacentHTML('beforeend', res.map((it, i) =>
     `<button class="card" data-i="${start + i}" title="${esc(it.title)}"><img loading="lazy" onerror="imgFail(this)" src="${esc(safeUrl(it.thumb))}" alt="${esc(it.title)}"><span>${esc(licLabel(it.lic, it.ver))}</span></button>`).join(''));
   let s = items.length ? `${items.length} Bilder angezeigt` : 'Keine Treffer für diese Filter.';
-  if (st.ovTotal != null && src !== 'wc') s += ` · Openverse meldet ${st.ovTotal.toLocaleString('de-DE')} Treffer`;
+  if (st.ovTotal != null && src !== 'wc') s += ` · Openverse schätzt ca. ${st.ovTotal.toLocaleString('de-DE')} Treffer`;
   if (st.dups) s += ` · ${st.dups} doppelte ausgeblendet`;
   if (errs.length) s += ' · Fehler: ' + errs.join('; ');
   const done = st.ovDone && st.wcDone;
-  if (done && items.length) s += ' · Alle verfügbaren Treffer geladen' + (src !== 'both' ? ' (mit Quelle „Beide“ gibt es evtl. mehr)' : '');
+  if (done && items.length) s += ' · Alle abrufbaren Treffer geladen' + (src !== 'both' ? ' (mit Quelle „Beide“ gibt es evtl. mehr)' : '');
   $('status').textContent = s;
   $('more').hidden = done;
 }
