@@ -32,6 +32,7 @@ main{padding:16px max(5vw,16px) 48px}
 .card span{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.72);color:#fff;font-size:13px;padding:2px 7px;border-radius:5px}
 .noimg{display:grid;place-items:center}.noimg::before{content:"Keine Vorschau";color:var(--mute);font-size:14px}
 .card img{color:transparent}.card:focus-visible{outline:3px solid var(--acc)}
+[hidden]{display:none!important}
 #more{display:block;margin:22px auto 0;background:var(--ink);color:var(--bg);border:0;padding:0 26px;font-weight:600}
 dialog{border:0;border-radius:12px;padding:0;max-width:min(980px,94vw);width:100%;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
@@ -230,8 +231,10 @@ async function load(fresh) {
   if (st.ovTotal != null && src !== 'wc') s += ` · Openverse meldet ${st.ovTotal.toLocaleString('de-DE')} Treffer`;
   if (st.dups) s += ` · ${st.dups} doppelte ausgeblendet`;
   if (errs.length) s += ' · Fehler: ' + errs.join('; ');
+  const done = st.ovDone && st.wcDone;
+  if (done && items.length) s += ' · Alle verfügbaren Treffer geladen' + (src !== 'both' ? ' (mit Quelle „Beide“ gibt es evtl. mehr)' : '');
   $('status').textContent = s;
-  $('more').hidden = st.ovDone && st.wcDone;
+  $('more').hidden = done;
 }
 
 function attribution(it) {
