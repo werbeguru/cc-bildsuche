@@ -25,6 +25,15 @@ form button{background:#14110f;color:#fff;border:0;padding:0 22px;font-weight:60
 .chk input{width:20px;height:20px;accent-color:var(--acc)}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 main{padding:16px max(5vw,16px) 48px}
+#acc{padding:0 max(5vw,16px);border-bottom:1px solid var(--line)}
+#acc summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600}
+#accState{font-weight:400;color:var(--mute);font-size:14px}
+.accgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px;padding:4px 0 20px}
+.accgrid h3{font:600 17px/1.3 Inter,sans-serif;margin:0 0 6px}
+.accgrid label{display:grid;gap:2px;font-size:13px;color:var(--mute);margin-bottom:8px}
+.accgrid input{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
+.accgrid .row button{cursor:pointer}
+#accMsg,#regMsg{font-size:14px;margin:8px 0 0;overflow-wrap:anywhere}
 #status{color:var(--mute);margin:0 0 14px}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
 .card{all:unset;cursor:pointer;display:block;border-radius:8px;overflow:hidden;background:var(--field);position:relative;aspect-ratio:1}
@@ -83,6 +92,28 @@ textarea{width:100%;font:15px/1.4 Inter,sans-serif;padding:10px;border:1px solid
   <label class="chk"><input id="com" type="checkbox"> Kommerziell nutzbar</label>
   <label class="chk"><input id="mod" type="checkbox"> Bearbeitung erlaubt</label>
 </div>
+<details id="acc">
+  <summary>Openverse-Zugang <span id="accState"></span></summary>
+  <div class="accgrid">
+    <section>
+      <h3>Zugangsdaten hinterlegen</h3>
+      <label for="cid">Client-ID<input id="cid" autocomplete="off" spellcheck="false"></label>
+      <label for="csec">Client-Secret<input id="csec" type="password" autocomplete="off" spellcheck="false"></label>
+      <div class="row"><button id="accSave" class="pri">Speichern und prüfen</button><button id="accDel">Entfernen</button></div>
+      <p id="accMsg" role="status"></p>
+      <p class="note">Die Daten werden nur in diesem Browser gespeichert (localStorage), nicht auf der Webseite. Mit Zugang erlaubt Openverse laut Quellcode 100 Anfragen pro Minute und 10.000 pro Tag.</p>
+    </section>
+    <section>
+      <h3>Noch keinen Zugang? Kostenlos registrieren</h3>
+      <label for="rname">Name der Anwendung (muss bei Openverse eindeutig sein)<input id="rname" autocomplete="off"></label>
+      <label for="rdesc">Kurzbeschreibung<input id="rdesc" value="Private Suche nach CC-lizenzierten Bildern" autocomplete="off"></label>
+      <label for="rmail">E-Mail-Adresse (für den Bestätigungslink)<input id="rmail" type="email" autocomplete="email"></label>
+      <div class="row"><button id="reg">Bei Openverse registrieren</button></div>
+      <p id="regMsg" role="status"></p>
+      <p class="note">Die Angaben gehen direkt an Openverse. Danach den Link in der Bestätigungs-E-Mail anklicken, sonst gelten weiter die Limits für anonyme Nutzung.</p>
+    </section>
+  </div>
+</details>
 <main>
   <p id="status">Suchbegriff eingeben und „Suchen“ drücken.</p>
   <div id="grid"></div>
@@ -159,6 +190,65 @@ function filterOk(it) {
   return true;
 }
 
+// ---- Openverse-Zugang (OAuth2 Client Credentials) ----
+const OV = 'https://api.openverse.org/v1/';
+const store = {
+  get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+async function ovToken(force) {
+  const cred = store.get('ccb.ovCred');
+  if (!cred) return null;
+  const t = store.get('ccb.ovTok');
+  if (!force && t && t.exp > Date.now() + 60000) return t.tok;
+  const r = await fetch(OV + 'auth_tokens/token/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({grant_type: 'client_credentials', client_id: cred.id, client_secret: cred.secret})
+  });
+  if (!r.ok) { store.set('ccb.ovTok', null); throw new Error(r.status === 401 || r.status === 400 ? 'Openverse: Zugangsdaten ungültig' : 'Openverse-Anmeldung: HTTP ' + r.status); }
+  const j = await r.json();
+  store.set('ccb.ovTok', {tok: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000});
+  return j.access_token;
+}
+function accShow() {
+  const c = store.get('ccb.ovCred');
+  $('accState').textContent = c ? '· aktiv' : '· nicht hinterlegt (anonyme Limits)';
+  $('cid').value = c?.id || '';
+  $('csec').value = c ? '••••••••' : '';
+}
+$('accSave').addEventListener('click', async () => {
+  const id = $('cid').value.trim(), sec = $('csec').value.trim(), old = store.get('ccb.ovCred');
+  const secret = sec === '••••••••' && old ? old.secret : sec;
+  if (!id || !secret) { $('accMsg').textContent = 'Bitte Client-ID und Client-Secret eingeben.'; return; }
+  store.set('ccb.ovCred', {id, secret}); store.set('ccb.ovTok', null);
+  $('accMsg').textContent = 'Prüfe …';
+  try { await ovToken(true); $('accMsg').textContent = 'Zugang funktioniert und ist gespeichert.'; }
+  catch (e) { store.set('ccb.ovCred', null); $('accMsg').textContent = e.message + '. Nichts gespeichert.'; }
+  accShow();
+});
+$('accDel').addEventListener('click', () => {
+  store.set('ccb.ovCred', null); store.set('ccb.ovTok', null);
+  $('accMsg').textContent = 'Zugang aus diesem Browser entfernt.'; accShow();
+});
+$('reg').addEventListener('click', async () => {
+  const body = {name: $('rname').value.trim(), description: $('rdesc').value.trim(), email: $('rmail').value.trim()};
+  if (!body.name || !body.description || !body.email) { $('regMsg').textContent = 'Bitte alle drei Felder ausfüllen.'; return; }
+  $('regMsg').textContent = 'Registriere …';
+  try {
+    const r = await fetch(OV + 'auth_tokens/register/', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const why = Object.entries(j).map(([k, v]) => k + ': ' + [].concat(v).join(' ')).join('; ');
+      throw new Error((r.status === 429 ? 'Zu viele Registrierungen von dieser IP-Adresse' : 'HTTP ' + r.status) + (why ? ' – ' + why : ''));
+    }
+    store.set('ccb.ovCred', {id: j.client_id, secret: j.client_secret}); store.set('ccb.ovTok', null);
+    accShow();
+    $('regMsg').textContent = `Registriert und gespeichert. Bitte jetzt den Bestätigungslink in der E-Mail an ${body.email} anklicken. Sicherheitskopie – Client-ID: ${j.client_id} · Client-Secret: ${j.client_secret}`;
+  } catch (e) { $('regMsg').textContent = 'Registrierung fehlgeschlagen: ' + e.message; }
+});
+accShow();
+
 async function fetchOV() {
   const p = new URLSearchParams({q: st.q, page: st.ovPage, page_size: 20});
   const lic = $('lic').value, lt = [];
@@ -167,10 +257,17 @@ async function fetchOV() {
   if ($('mod').checked) lt.push('modification');
   if (lt.length) p.set('license_type', lt.join(','));
   if ($('ar').value) p.set('aspect_ratio', $('ar').value);
-  const r = await fetch('https://api.openverse.org/v1/images/?' + p);
+  const get = async force => {
+    const tok = await ovToken(force);
+    return fetch(OV + 'images/?' + p, tok ? {headers: {Authorization: 'Bearer ' + tok}} : {});
+  };
+  let r = await get(false);
+  if (r.status === 401 && store.get('ccb.ovCred')) r = await get(true);
   // Seite jenseits des Endes: kein Fehler, sondern fertig
   if (r.status === 400 && st.ovPage > 1) { st.ovDone = true; return []; }
-  if (r.status === 429) throw new Error('Openverse: Limit für anonyme Suchen erreicht. Später erneut versuchen oder Quelle „Wikimedia Commons“ wählen');
+  if (r.status === 429) throw new Error(store.get('ccb.ovCred')
+    ? 'Openverse: Limit erreicht (ist die E-Mail-Adresse bestätigt?). Später erneut versuchen'
+    : 'Openverse: Limit für anonyme Suchen erreicht. Unter „Openverse-Zugang“ einen kostenlosen Zugang hinterlegen oder Quelle „Wikimedia Commons“ wählen');
   if (!r.ok) throw new Error('Openverse: HTTP ' + r.status);
   const j = await r.json();
   // Openverse entfernt tote Links und füllt Seiten mit späteren Treffern auf.
