@@ -109,6 +109,29 @@ const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 
 let items = [], st = {}, run = 0;
 
+// Schlüssel zum Erkennen doppelter Treffer (auch quellenübergreifend)
+const normName = n => decodeURIComponent(n).replace(/^\d+px-/, '').replace(/_/g, ' ').toLowerCase().trim();
+function dupKeys(it) {
+  const k = [], u = it.full || '', pg = it.page || '';
+  const wm = u.match(/upload\.wikimedia\.org\/.+\/([^/?#]+)$/);
+  if (wm) k.push('wm:' + normName(wm[1]));
+  const file = pg.match(/\/wiki\/File:([^?#]+)/i);
+  if (file) k.push('wm:' + normName(file[1]));
+  const cur = pg.match(/[?&]curid=(\d+)/);
+  if (cur) k.push('id:' + cur[1]);
+  if (it.pageid) k.push('id:' + it.pageid);
+  if (u) k.push('u:' + u.replace(/^https?:/, ''));
+  return k;
+}
+function dedupe(list) {
+  return list.filter(it => {
+    const k = dupKeys(it);
+    if (k.some(x => st.seen.has(x))) { st.dups++; return false; }
+    k.forEach(x => st.seen.add(x));
+    return true;
+  });
+}
+
 // Lizenzcode normalisieren: "CC BY-SA 4.0" -> {code:'by-sa', ver:'4.0'}
 function normLic(name) {
   const n = (name || '').toLowerCase();
@@ -178,7 +201,7 @@ async function fetchWC() {
     out.push({
       src: 'Wikimedia Commons',
       title: strip(m.ObjectName?.value) || pg.title.replace(/^File:|\.[a-z]+$/gi, ''),
-      thumb: ii.thumburl || ii.url, full: ii.url, page: ii.descriptionurl,
+      thumb: ii.thumburl || ii.url, full: ii.url, page: ii.descriptionurl, pageid: pg.pageid,
       author: strip(m.Artist?.value) || 'unbekannt', authorUrl: '',
       lic: L.code, ver: L.ver, licUrl: m.LicenseUrl?.value || '', w: ii.width, h: ii.height
     });
@@ -189,7 +212,7 @@ async function fetchWC() {
 async function load(fresh) {
   const src = $('src').value, my = fresh ? ++run : run;
   if (fresh) {
-    st = {q: $('q').value.trim(), ovPage: 1, wcOff: 0, ovDone: src === 'wc', wcDone: src === 'ov'};
+    st = {q: $('q').value.trim(), ovPage: 1, wcOff: 0, ovDone: src === 'wc', wcDone: src === 'ov', seen: new Set(), dups: 0};
     items = []; $('grid').innerHTML = '';
     if (!st.q) { $('status').textContent = 'Bitte einen Suchbegriff eingeben.'; return; }
   }
@@ -197,7 +220,7 @@ async function load(fresh) {
   const jobs = [], errs = [];
   if (!st.ovDone) jobs.push(fetchOV().catch(e => (errs.push(e.message), [])));
   if (!st.wcDone) jobs.push(fetchWC().catch(e => (errs.push(e.message), [])));
-  const res = (await Promise.all(jobs)).flat().filter(filterOk);
+  const res = dedupe((await Promise.all(jobs)).flat().filter(filterOk));
   if (my !== run) return; // veraltete Antwort verwerfen
   const start = items.length;
   items.push(...res);
@@ -205,6 +228,7 @@ async function load(fresh) {
     `<button class="card" data-i="${start + i}" title="${esc(it.title)}"><img loading="lazy" onerror="imgFail(this)" src="${esc(safeUrl(it.thumb))}" alt="${esc(it.title)}"><span>${esc(licLabel(it.lic, it.ver))}</span></button>`).join(''));
   let s = items.length ? `${items.length} Bilder angezeigt` : 'Keine Treffer für diese Filter.';
   if (st.ovTotal != null && src !== 'wc') s += ` · Openverse meldet ${st.ovTotal.toLocaleString('de-DE')} Treffer`;
+  if (st.dups) s += ` · ${st.dups} doppelte ausgeblendet`;
   if (errs.length) s += ' · Fehler: ' + errs.join('; ');
   $('status').textContent = s;
   $('more').hidden = st.ovDone && st.wcDone;
