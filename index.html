@@ -172,10 +172,10 @@ async function fetchOV() {
   if (r.status === 400 && st.ovPage > 1) { st.ovDone = true; return []; }
   if (!r.ok) throw new Error('Openverse: HTTP ' + r.status);
   const j = await r.json();
-  // page_count kann zwischen Seiten schrumpfen (tote Links werden erst beim Abruf entfernt):
-  // höchsten gemeldeten Wert merken und erst bei einer leeren Seite aufhören
-  st.ovMax = Math.max(st.ovMax || 0, j.page_count || 1);
-  st.ovDone = !(j.results || []).length || st.ovPage >= st.ovMax;
+  // Openverse entfernt tote Links und füllt Seiten mit späteren Treffern auf.
+  // Eine Seite mit weniger als 20 Bildern bedeutet daher: keine weiteren Treffer.
+  const n = (j.results || []).length;
+  st.ovDone = n < 20 || st.ovPage >= (j.page_count || 1);
   st.ovTotal = Math.max(st.ovTotal || 0, j.result_count || 0);
   st.ovPage++;
   return (j.results || []).map(x => ({
@@ -233,7 +233,7 @@ async function load(fresh) {
   $('grid').insertAdjacentHTML('beforeend', res.map((it, i) =>
     `<button class="card" data-i="${start + i}" title="${esc(it.title)}"><img loading="lazy" onerror="imgFail(this)" src="${esc(safeUrl(it.thumb))}" alt="${esc(it.title)}"><span>${esc(licLabel(it.lic, it.ver))}</span></button>`).join(''));
   let s = items.length ? `${items.length} Bilder angezeigt` : 'Keine Treffer für diese Filter.';
-  if (st.ovTotal != null && src !== 'wc') s += ` · Openverse schätzt ca. ${st.ovTotal.toLocaleString('de-DE')} Treffer`;
+  if (st.ovTotal != null && src !== 'wc') s += ` · Openverse-Index: ${st.ovTotal.toLocaleString('de-DE')} Treffer (inkl. nicht mehr erreichbarer Bilder)`;
   if (st.dups) s += ` · ${st.dups} doppelte ausgeblendet`;
   if (errs.length) s += ' · Fehler: ' + errs.join('; ');
   const done = st.ovDone && st.wcDone;
